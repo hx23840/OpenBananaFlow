@@ -387,6 +387,7 @@ async function runGeminiDetectionPass(
     `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': geminiKey,
@@ -569,119 +570,68 @@ async function callGeminiImageApi(params: {
   ).replace(/\/$/, '');
   const model = params.settings.geminiImageModel || 'gemini-nano-banana-3';
   const mode = params.mode ?? 'standard';
-  const useInteractions = model.includes('nano-banana');
 
-  const callGenerateContentFallback = async (): Promise<{
-    images: string[];
-    texts: string[];
-  }> => {
-    const parts: Array<Record<string, unknown>> = params.images.map((img) => ({
-      inlineData: parseInlineImage(img),
-    }));
-    parts.push({ text: params.prompt });
+  const parts: Array<Record<string, unknown>> = params.images.map((img) => ({
+    inlineData: parseInlineImage(img),
+  }));
+  parts.push({ text: params.prompt });
 
-    const imageConfig: Record<string, string> = {
-      aspectRatio: params.aspectRatio,
-      imageSize: params.settings.imageSize || '2K',
-    };
-
-    const res = await fetch(
-      `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseModalities: ['IMAGE'],
-            imageConfig,
-          },
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      const errText = (await res.text()).slice(0, 260);
-      throw new Error(`Gemini API error (HTTP ${res.status}): ${errText}`);
-    }
-
-    const json = (await res.json()) as {
-      promptFeedback?: { blockReason?: string };
-      candidates?: Array<{ finishReason?: string }>;
-    };
-
-    if (
-      json.promptFeedback?.blockReason ||
-      json.candidates?.[0]?.finishReason === 'SAFETY'
-    ) {
-      throw new Error('Request was blocked by Google content safety filters.');
-    }
-
-    const media = extractGeminiResponseMedia(json);
-    if (media.images.length === 0) {
-      throw new Error('Gemini API succeeded but returned no image data.');
-    }
-    return media;
+  const imageConfig: Record<string, string> = {
+    aspectRatio: params.aspectRatio,
+    imageSize: mode === 'transparent' ? '1K' : params.settings.imageSize || '2K',
   };
-
-  if (!useInteractions) {
-    return callGenerateContentFallback();
-  }
-
-  // Official Gemini Nano Banana 3 `v1beta/interactions` request
-  const input: Array<Record<string, unknown>> = params.images.map((img) => {
-    const { mimeType, data } = parseInlineImage(img);
-    return { type: 'image', mime_type: mimeType, data };
-  });
-  input.push({ type: 'text', text: params.prompt });
-
-  const responseFormat: Record<string, string> = {
-    type: 'image',
-    mime_type: 'image/png',
-    aspect_ratio: params.aspectRatio,
-    image_size: params.settings.imageSize || '2K',
-  };
-  // Official NB3 rule: pass background: "transparent" for single cutouts,
-  // but OMIT background for multi-layer decomposition so Layer 0 background stays opaque.
   if (mode === 'transparent') {
-    responseFormat.background = 'transparent';
+    imageConfig.background = 'TRANSPARENT';
   }
 
-  const body: Record<string, unknown> = {
-    model,
-    input,
-    response_format: responseFormat,
-  };
-  if (mode === 'decompose') {
-    body.generation_config = { thinking_level: 'high' };
-  }
-
-  const res = await fetch(`${baseUrl}/interactions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify(body),
-  });
-
-  // Fallback gracefully if a custom proxy only exposes :generateContent
-  if (res.status === 404 || res.status === 405) {
-    return callGenerateContentFallback();
-  }
+  const res = await fetch(
+    `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseModalities: ['IMAGE'],
+          imageConfig,
+        },
+      }),
+    }
+  );
 
   if (!res.ok) {
-    const errText = (await res.text()).slice(0, 260);
-    throw new Error(`Gemini NB3 Interactions error (HTTP ${res.status}): ${errText}`);
+    const rawErr = await res.text();
+    let message = rawErr.slice(0, 260);
+    try {
+      const parsedErr = JSON.parse(rawErr) as { error?: { message?: string } };
+      if (parsedErr?.error?.message) {
+        message = parsedErr.error.message;
+      }
+    } catch {
+      // keep raw snippet
+    }
+    throw new Error(`Gemini API error (HTTP ${res.status}): ${message}`);
   }
 
-  const json = (await res.json()) as Record<string, unknown>;
+  const json = (await res.json()) as {
+    promptFeedback?: { blockReason?: string };
+    candidates?: Array<{ finishReason?: string }>;
+  };
+
+  if (
+    json.promptFeedback?.blockReason ||
+    json.candidates?.[0]?.finishReason === 'SAFETY'
+  ) {
+    throw new Error('Request was blocked by Google content safety filters.');
+  }
+
   const media = extractGeminiResponseMedia(json);
   if (media.images.length === 0) {
-    throw new Error('Gemini NB3 succeeded but returned no image data.');
+    throw new Error('Gemini API succeeded but returned no image data.');
   }
   return media;
 }
@@ -907,6 +857,7 @@ export async function identifyLayerName(params: {
         `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             'x-goog-api-key': geminiKey,

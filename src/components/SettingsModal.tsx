@@ -305,7 +305,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
 
         <div className="mt-5 flex items-center justify-between">
           <a
-            href="https://awesomenanobanana3.com"
+            href="https://awesomenanobanana3.com/OpenBananaFlow/"
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-zinc-400 hover:text-[#FFE629]"

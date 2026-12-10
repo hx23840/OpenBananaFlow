@@ -1,13 +1,13 @@
 # OpenBananaFlow
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![Powered by Nano Banana 3](https://img.shields.io/badge/Powered%20by-Nano%20Banana%203-FFE629?labelColor=18181c)](https://awesomenanobanana3.com)
+[![Powered by Nano Banana 3](https://img.shields.io/badge/Powered%20by-Nano%20Banana%203-FFE629?labelColor=18181c)](https://awesomenanobanana3.com/OpenBananaFlow/)
 
 **Open-source, local-first Google Flow-style interactive object & layer AI image editor powered by Nano Banana 3 (`gemini-nano-banana-3`).**
 
 No waitlist. No regional restrictions. 100% browser-local BYOK (Bring Your Own Key) — plus instant **Demo Mode** so you can test the full click-to-select, HEX recolor, transparent layer extraction, and multi-layer `.psd` export workflow in seconds.
 
-> **No API Key?** Try the hosted studio with zero setup at **[awesomenanobanana3.com](https://awesomenanobanana3.com)**.
+> **No API Key?** Try the hosted studio with zero setup at **[awesomenanobanana3.com/OpenBananaFlow/](https://awesomenanobanana3.com/OpenBananaFlow/)**.
 
 ---
 

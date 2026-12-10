@@ -223,7 +223,7 @@ export function TopBar({
           </a>
         ) : (
           <a
-            href="https://awesomenanobanana3.com"
+            href="https://awesomenanobanana3.com/OpenBananaFlow/"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden h-8 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-95 md:flex"
