@@ -3,7 +3,7 @@ import { BottomDock } from './components/BottomDock';
 import { InteractiveCanvas } from './components/InteractiveCanvas';
 import { SettingsModal } from './components/SettingsModal';
 import { StudioPanel, type StudioTab } from './components/StudioPanel';
-import { TopBar } from './components/TopBar';
+import { TopBar, type HostedSessionInfo } from './components/TopBar';
 import {
   compositeVersionWithLayers,
   extractAmbientColor,
@@ -21,6 +21,7 @@ import {
   sortObjectsForDom,
 } from './lib/providers';
 import {
+  IS_HOSTED_MODE,
   loadSettings,
   loadWorkspace,
   saveSettings,
@@ -78,7 +79,44 @@ export function App() {
   const [toast, setToast] = useState<{ kind: 'info' | 'error'; text: string } | null>(
     null
   );
+  const [hostedSession, setHostedSession] = useState<HostedSessionInfo>({
+    loaded: !IS_HOSTED_MODE,
+    authenticated: false,
+  });
   const workspaceHydratedRef = useRef(false);
+
+  const refreshHostedSession = useCallback(async () => {
+    if (!IS_HOSTED_MODE) return;
+    try {
+      const res = await fetch('/api/openbananaflow/session', {
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        email?: string;
+        credits?: number;
+      };
+      setHostedSession({
+        loaded: true,
+        authenticated: Boolean(data.authenticated),
+        email: data.email,
+        credits: data.credits,
+      });
+    } catch {
+      setHostedSession((prev) => ({ ...prev, loaded: true }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshHostedSession();
+  }, [refreshHostedSession]);
+
+  useEffect(() => {
+    if (IS_HOSTED_MODE && !busy) {
+      void refreshHostedSession();
+    }
+  }, [busy, refreshHostedSession]);
 
   const showToast = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
     setToast({ text, kind });
@@ -648,6 +686,7 @@ export function App() {
     >
       <TopBar
         settings={settings}
+        hostedSession={hostedSession}
         activeVersion={activeVersion}
         layers={exportTargetLayers}
         panelOpen={panelOpen}
@@ -797,13 +836,29 @@ export function App() {
       {/* Floating Toast */}
       {toast && (
         <div
-          className={`flow-toast fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-medium shadow-2xl backdrop-blur-2xl ${
+          className={`flow-toast fixed left-1/2 top-16 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-medium shadow-2xl backdrop-blur-2xl ${
             toast.kind === 'error'
               ? 'border-rose-500/40 bg-rose-950/90 text-rose-100'
               : 'border-white/15 bg-[#1b1b23]/92 text-zinc-100'
           }`}
         >
-          {toast.text}
+          <span>{toast.text}</span>
+          {IS_HOSTED_MODE && toast.kind === 'error' && /sign in|AUTH_REQUIRED|401/i.test(toast.text) && (
+            <a
+              href="/auth/login?callbackUrl=/OpenBananaFlow/"
+              className="rounded-full bg-[#FFE629] px-2.5 py-0.5 text-[11px] font-semibold text-zinc-950 hover:bg-[#ffed5c]"
+            >
+              Sign in
+            </a>
+          )}
+          {IS_HOSTED_MODE && toast.kind === 'error' && /credit|INSUFFICIENT_CREDITS|402/i.test(toast.text) && (
+            <a
+              href="/pricing?returnTo=/OpenBananaFlow/"
+              className="rounded-full bg-[#FFE629] px-2.5 py-0.5 text-[11px] font-semibold text-zinc-950 hover:bg-[#ffed5c]"
+            >
+              Get Credits
+            </a>
+          )}
         </div>
       )}
     </div>

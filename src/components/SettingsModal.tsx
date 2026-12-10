@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { IS_HOSTED_MODE } from '../lib/storage';
 import type { ProviderId, ProviderSettings } from '../types/editor';
 
 interface SettingsModalProps {
@@ -29,7 +30,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
           <div className="flex items-center gap-2">
             <KeyRound className="h-4.5 w-4.5 text-[#FFE629]" />
             <h2 className="text-base font-semibold text-white">
-              BYOK API Settings
+              {IS_HOSTED_MODE ? 'Hosted Editor Preferences' : 'BYOK API Settings'}
             </h2>
           </div>
           <button
@@ -41,7 +42,8 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
           </button>
         </div>
 
-        {/* Provider Tabs */}
+        {/* Provider Tabs (hidden in Hosted Mode) */}
+        {!IS_HOSTED_MODE && (
         <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-xl bg-black/35 p-1">
           {(
             [
@@ -64,9 +66,21 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
             </button>
           ))}
         </div>
+        )}
 
         <div className="mt-4 space-y-3.5 text-xs">
-          {draft.provider === 'gemini' && (
+          {IS_HOSTED_MODE && (
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-emerald-100">
+              <div className="flex items-center gap-1.5 font-medium">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <span>Powered by Awesome Nano Banana 3 Hosted Key</span>
+              </div>
+              <p className="mt-1 text-[11px] text-emerald-200/80">
+                No API key required. Object detection is free for signed-in users; Nano Banana 3 edits use your account credits.
+              </p>
+            </div>
+          )}
+          {!IS_HOSTED_MODE && draft.provider === 'gemini' && (
             <>
               <div>
                 <div className="mb-1 flex items-center justify-between">

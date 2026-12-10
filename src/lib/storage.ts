@@ -5,6 +5,8 @@ const DB_NAME = 'openbananaflow-db';
 const STORE_NAME = 'workspace';
 const WORKSPACE_KEY = 'active-project';
 
+export const IS_HOSTED_MODE = import.meta.env.VITE_HOSTED_MODE === 'true';
+
 export const DEFAULT_SETTINGS: ProviderSettings = {
   provider: 'demo',
   geminiApiKey: '',
@@ -18,17 +20,33 @@ export const DEFAULT_SETTINGS: ProviderSettings = {
   strictPixelLock: false,
 };
 
+export const HOSTED_SETTINGS: ProviderSettings = {
+  ...DEFAULT_SETTINGS,
+  provider: 'gemini',
+  geminiApiKey: 'hosted-proxy',
+  geminiBaseUrl: '/api/openbananaflow/gemini',
+  geminiImageModel: 'gemini-nano-banana-3',
+  geminiVisionModel: 'gemini-2.5-flash',
+};
+
 export function loadSettings(): ProviderSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return IS_HOSTED_MODE ? { ...HOSTED_SETTINGS } : { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<ProviderSettings>;
+    if (IS_HOSTED_MODE) {
+      return {
+        ...HOSTED_SETTINGS,
+        imageSize: parsed.imageSize ?? HOSTED_SETTINGS.imageSize,
+        strictPixelLock: parsed.strictPixelLock ?? HOSTED_SETTINGS.strictPixelLock,
+      };
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
     };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return IS_HOSTED_MODE ? { ...HOSTED_SETTINGS } : { ...DEFAULT_SETTINGS };
   }
 }
 

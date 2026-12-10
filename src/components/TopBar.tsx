@@ -11,9 +11,18 @@ import {
   FileImage,
 } from 'lucide-react';
 import type { ExtractedLayer, HistoryVersion, ProviderSettings } from '../types/editor';
+import { IS_HOSTED_MODE } from '../lib/storage';
+
+export interface HostedSessionInfo {
+  loaded: boolean;
+  authenticated: boolean;
+  email?: string;
+  credits?: number;
+}
 
 interface TopBarProps {
   settings: ProviderSettings;
+  hostedSession?: HostedSessionInfo;
   activeVersion: HistoryVersion | null;
   layers: ExtractedLayer[];
   panelOpen: boolean;
@@ -28,6 +37,7 @@ interface TopBarProps {
 
 export function TopBar({
   settings,
+  hostedSession,
   activeVersion,
   layers,
   panelOpen,
@@ -88,16 +98,47 @@ export function TopBar({
 
       {/* Right: Provider Pill + Export + Hosted + Panel Toggle */}
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.11] active:scale-95"
-          title="Configure BYOK API Key (Gemini / APIMart)"
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${providerDotColor}`} />
-          <span className="max-w-[165px] truncate">{providerLabel}</span>
-          <Settings className="h-3.5 w-3.5 text-zinc-400" />
-        </button>
+        {IS_HOSTED_MODE ? (
+          <>
+            {hostedSession?.authenticated ? (
+              <a
+                href="/pricing?returnTo=/OpenBananaFlow/"
+                className="flex h-8 items-center gap-2 rounded-full bg-white/[0.08] px-3 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.14] active:scale-95"
+                title={hostedSession.email ? `Signed in as ${hostedSession.email} — Click to add credits` : 'Hosted Nano Banana 3'}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>Hosted · NB3 · {hostedSession.credits ?? 0} cr</span>
+              </a>
+            ) : (
+              <a
+                href="/auth/login?callbackUrl=/OpenBananaFlow/"
+                className="flex h-8 items-center gap-1.5 rounded-full bg-[#FFE629] px-3.5 text-xs font-semibold text-zinc-950 transition hover:bg-[#ffed5c] active:scale-95"
+                title="Sign in to run hosted Nano Banana 3 edits"
+              >
+                <span>Sign in to Run AI</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-zinc-300 transition hover:bg-white/[0.12] hover:text-white active:scale-95"
+              title="Editor Preferences (Resolution & Pixel Lock)"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.11] active:scale-95"
+            title="Configure BYOK API Key (Gemini / APIMart)"
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${providerDotColor}`} />
+            <span className="max-w-[165px] truncate">{providerLabel}</span>
+            <Settings className="h-3.5 w-3.5 text-zinc-400" />
+          </button>
+        )}
 
         {/* Export Menu */}
         <div className="relative">
@@ -172,16 +213,26 @@ export function TopBar({
           )}
         </div>
 
-        <a
-          href="https://awesomenanobanana3.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden h-8 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-95 md:flex"
-          title="No API Key? Try Hosted Nano Banana 3 Studio"
-        >
-          <span>Hosted</span>
-          <ExternalLink className="h-3 w-3" />
-        </a>
+        {IS_HOSTED_MODE ? (
+          <a
+            href="/"
+            className="hidden h-8 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-95 md:flex"
+            title="Back to Awesome Nano Banana 3"
+          >
+            <span>Home</span>
+          </a>
+        ) : (
+          <a
+            href="https://awesomenanobanana3.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden h-8 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-95 md:flex"
+            title="No API Key? Try Hosted Nano Banana 3 Studio"
+          >
+            <span>Hosted</span>
+            <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
 
         <button
           type="button"
