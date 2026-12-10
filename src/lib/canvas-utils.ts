@@ -583,6 +583,155 @@ export function hsvToHex(h: number, s: number, v: number): string {
   return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
 }
 
+export function createPolygonMaskDataUrl(
+  box: NormalizedBox,
+  points: Array<[number, number]>,
+  width = 256,
+  height = 256,
+  featherPx = 2
+): { rawMaskDataUrl: string; overlayDataUrl: string } {
+  const [ymin, xmin, ymax, xmax] = box;
+  const bw = Math.max(1, xmax - xmin);
+  const bh = Math.max(1, ymax - ymin);
+
+  // 1. Grayscale raw mask (white = inside, black = outside)
+  const rawCanvas = document.createElement('canvas');
+  rawCanvas.width = width;
+  rawCanvas.height = height;
+  const rCtx = rawCanvas.getContext('2d');
+  if (rCtx) {
+    rCtx.fillStyle = '#000000';
+    rCtx.fillRect(0, 0, width, height);
+    rCtx.save();
+    if (featherPx > 0) rCtx.filter = `blur(${featherPx}px)`;
+    rCtx.fillStyle = '#ffffff';
+    rCtx.beginPath();
+    points.forEach(([py, px], idx) => {
+      const x = ((px - xmin) / bw) * width;
+      const y = ((py - ymin) / bh) * height;
+      if (idx === 0) rCtx.moveTo(x, y);
+      else rCtx.lineTo(x, y);
+    });
+    rCtx.closePath();
+    rCtx.fill();
+    rCtx.restore();
+  }
+
+  // 2. Translucent frosted hover/selection silhouette overlay
+  const ovCanvas = document.createElement('canvas');
+  ovCanvas.width = width;
+  ovCanvas.height = height;
+  const oCtx = ovCanvas.getContext('2d');
+  if (oCtx) {
+    oCtx.beginPath();
+    points.forEach(([py, px], idx) => {
+      const x = ((px - xmin) / bw) * width;
+      const y = ((py - ymin) / bh) * height;
+      if (idx === 0) oCtx.moveTo(x, y);
+      else oCtx.lineTo(x, y);
+    });
+    oCtx.closePath();
+    oCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    oCtx.fill();
+    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    oCtx.lineWidth = 2.5;
+    oCtx.stroke();
+  }
+
+  return {
+    rawMaskDataUrl: rawCanvas.toDataURL('image/png'),
+    overlayDataUrl: ovCanvas.toDataURL('image/png'),
+  };
+}
+
+export function createEllipseMaskDataUrl(
+  width = 192,
+  height = 192,
+  rxRatio = 0.44,
+  ryRatio = 0.44,
+  featherPx = 2
+): { rawMaskDataUrl: string; overlayDataUrl: string } {
+  const rawCanvas = document.createElement('canvas');
+  rawCanvas.width = width;
+  rawCanvas.height = height;
+  const rCtx = rawCanvas.getContext('2d');
+  if (rCtx) {
+    rCtx.fillStyle = '#000000';
+    rCtx.fillRect(0, 0, width, height);
+    rCtx.save();
+    if (featherPx > 0) rCtx.filter = `blur(${featherPx}px)`;
+    rCtx.fillStyle = '#ffffff';
+    rCtx.beginPath();
+    rCtx.ellipse(width / 2, height / 2, width * rxRatio, height * ryRatio, 0, 0, Math.PI * 2);
+    rCtx.fill();
+    rCtx.restore();
+  }
+
+  const ovCanvas = document.createElement('canvas');
+  ovCanvas.width = width;
+  ovCanvas.height = height;
+  const oCtx = ovCanvas.getContext('2d');
+  if (oCtx) {
+    oCtx.beginPath();
+    oCtx.ellipse(width / 2, height / 2, width * rxRatio, height * ryRatio, 0, 0, Math.PI * 2);
+    oCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    oCtx.fill();
+    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    oCtx.lineWidth = 2.5;
+    oCtx.stroke();
+  }
+
+  return {
+    rawMaskDataUrl: rawCanvas.toDataURL('image/png'),
+    overlayDataUrl: ovCanvas.toDataURL('image/png'),
+  };
+}
+
+function rgbToHsl(r255: number, g255: number, b255: number): [number, number, number] {
+  const r = r255 / 255;
+  const g = g255 / 255;
+  const b = b255 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return [h / 6, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
+  }
+  const hue2rgb = (p: number, q: number, t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return [
+    Math.round(hue2rgb(p, q, h + 1 / 3) * 255),
+    Math.round(hue2rgb(p, q, h) * 255),
+    Math.round(hue2rgb(p, q, h - 1 / 3) * 255),
+  ];
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 export async function demoRecolorRegion(
   baseDataUrl: string,
   box: NormalizedBox | null,
@@ -599,25 +748,9 @@ export async function demoRecolorRegion(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return baseDataUrl;
-
   ctx.drawImage(img, 0, 0);
 
-  const tintCanvas = document.createElement('canvas');
-  tintCanvas.width = width;
-  tintCanvas.height = height;
-  const tintCtx = tintCanvas.getContext('2d');
-  if (!tintCtx) return baseDataUrl;
-
-  tintCtx.drawImage(img, 0, 0);
-  tintCtx.globalCompositeOperation = 'color';
-  tintCtx.fillStyle = hex;
-  tintCtx.fillRect(0, 0, width, height);
-
-  tintCtx.globalCompositeOperation = 'multiply';
-  tintCtx.globalAlpha = 0.25;
-  tintCtx.fillStyle = hex;
-  tintCtx.fillRect(0, 0, width, height);
-
+  // Build region alpha mask
   const maskCanvas = document.createElement('canvas');
   maskCanvas.width = width;
   maskCanvas.height = height;
@@ -626,10 +759,10 @@ export async function demoRecolorRegion(
 
   if (brushMaskDataUrl) {
     const brushImg = await loadImage(brushMaskDataUrl);
-    maskCtx.filter = 'blur(8px)';
+    maskCtx.filter = 'blur(6px)';
     maskCtx.drawImage(brushImg, 0, 0, width, height);
   } else if (box && objectMaskDataUrl) {
-    maskCtx.filter = 'blur(4px)';
+    maskCtx.filter = 'blur(2px)';
     const drawn = await drawObjectMaskOnCanvas(maskCtx, objectMaskDataUrl, box, width, height);
     if (!drawn) {
       const { x, y, w, h } = boxToPixels(box, width, height);
@@ -650,12 +783,155 @@ export async function demoRecolorRegion(
     maskCtx.fillRect(0, 0, width, height);
   }
 
-  tintCtx.globalCompositeOperation = 'destination-in';
-  tintCtx.globalAlpha = 1;
-  tintCtx.drawImage(maskCanvas, 0, 0);
+  const { r: tr, g: tg, b: tb } = hexToRgb(hex);
+  const [th, ts, tl] = rgbToHsl(tr, tg, tb);
 
-  ctx.drawImage(tintCanvas, 0, 0);
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const maskData = maskCtx.getImageData(0, 0, width, height).data;
+  const d = imgData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const m = maskData[i + 3] / 255;
+    if (m <= 0.01) continue;
+
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+    const [, s, l] = rgbToHsl(r, g, b);
+
+    // Preserve white polka dots, bright highlights & neutral skin/details when recoloring colored fabric
+    const satWeight = smoothstep(0.16, 0.36, s);
+    const notWhite = 1 - smoothstep(0.76, 0.93, l);
+    const notBlack = smoothstep(0.06, 0.18, l);
+    const weight = m * satWeight * notWhite * notBlack;
+    if (weight <= 0.01) continue;
+
+    const outL = Math.max(0.04, Math.min(0.94, l * 0.88 + tl * 0.12));
+    const outS = Math.min(0.88, ts * (0.72 + 0.36 * s));
+    const [nr, ng, nb] = hslToRgb(th, outS, outL);
+
+    d[i] = Math.round(r * (1 - weight) + nr * weight);
+    d[i + 1] = Math.round(g * (1 - weight) + ng * weight);
+    d[i + 2] = Math.round(b * (1 - weight) + nb * weight);
+  }
+
+  ctx.putImageData(imgData, 0, 0);
   return canvas.toDataURL('image/png');
+}
+
+export async function demoAddTypographyOverlay(
+  baseDataUrl: string,
+  box: NormalizedBox | null,
+  userPrompt: string
+): Promise<string> {
+  const img = await loadImage(baseDataUrl);
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return baseDataUrl;
+  ctx.drawImage(img, 0, 0);
+
+  const targetBox: NormalizedBox = box ?? [55, 55, 225, 540];
+  const { x, y, w, h } = boxToPixels(targetBox, width, height);
+
+  // Extract headline & subtitle from prompt cleanly
+  const cleaned = userPrompt
+    .replace(/^(add|insert|put|create|添加|加上)\s*(editorial\s*)?(text|title|headline|typography|caption|intro|文字|文本|标题|介绍|文案)?\s*[:：-]?\s*/i, '')
+    .replace(/^["'“”]+|["'“”]+$/g, '')
+    .trim();
+  const parts = cleaned
+    .split(/\s*[·•|/—\n]\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const headline = (parts[0] || "ATELIER '26").slice(0, 26);
+  const subtitle = (parts[1] || 'HANDCRAFTED STUDIO COLLECTION').slice(0, 38).toUpperCase();
+
+  ctx.save();
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  // Soft studio shadow for effortless legibility
+  ctx.shadowColor = 'rgba(12, 8, 6, 0.65)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 3;
+
+  const titleSize = Math.max(24, Math.min(54, Math.round(w * 0.135)));
+  ctx.font = `600 ${titleSize}px Georgia, "Times New Roman", serif`;
+  ctx.fillStyle = '#FFFBF4';
+  ctx.fillText(headline, x + 6, y + Math.max(6, h * 0.08), w - 12);
+
+  // Warm gold hairline rule
+  const ruleY = y + Math.max(6, h * 0.08) + titleSize + Math.round(titleSize * 0.24);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(242, 212, 92, 0.85)';
+  ctx.fillRect(x + 6, ruleY, Math.min(56, w * 0.2), 2);
+
+  // Tracked uppercase subtitle
+  const subSize = Math.max(11, Math.min(16, Math.round(titleSize * 0.3)));
+  ctx.shadowColor = 'rgba(12, 8, 6, 0.65)';
+  ctx.shadowBlur = 10;
+  ctx.font = `500 ${subSize}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+  ctx.fillStyle = 'rgba(255, 248, 238, 0.88)';
+  ctx.fillText(subtitle, x + 6, ruleY + 12, w - 12);
+  ctx.restore();
+
+  return canvas.toDataURL('image/png');
+}
+
+export async function demoReplacePropRegion(
+  baseDataUrl: string,
+  replacementFullImageUrl: string,
+  box: NormalizedBox
+): Promise<string> {
+  const [baseImg, repImg] = await Promise.all([
+    loadImage(baseDataUrl),
+    loadImage(replacementFullImageUrl),
+  ]);
+  const width = baseImg.naturalWidth;
+  const height = baseImg.naturalHeight;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = width;
+  outCanvas.height = height;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) return baseDataUrl;
+  outCtx.drawImage(baseImg, 0, 0, width, height);
+
+  const paddedBox: NormalizedBox = [
+    Math.max(0, box[0] - 28),
+    Math.max(0, box[1] - 28),
+    Math.min(1000, box[2] + 10),
+    Math.min(1000, box[3] + 28),
+  ];
+  const { x, y, w, h } = boxToPixels(paddedBox, width, height);
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = width;
+  maskCanvas.height = height;
+  const mCtx = maskCanvas.getContext('2d');
+  if (!mCtx) return baseDataUrl;
+  mCtx.filter = 'blur(14px)';
+  mCtx.fillStyle = '#ffffff';
+  mCtx.beginPath();
+  mCtx.ellipse(x + w / 2, y + h / 2, w * 0.5, h * 0.52, 0, 0, Math.PI * 2);
+  mCtx.fill();
+
+  const patchCanvas = document.createElement('canvas');
+  patchCanvas.width = width;
+  patchCanvas.height = height;
+  const pCtx = patchCanvas.getContext('2d');
+  if (!pCtx) return baseDataUrl;
+  pCtx.drawImage(repImg, 0, 0, width, height);
+  pCtx.globalCompositeOperation = 'destination-in';
+  pCtx.drawImage(maskCanvas, 0, 0);
+
+  outCtx.drawImage(patchCanvas, 0, 0);
+  return outCanvas.toDataURL('image/png');
 }
 
 export async function demoExtractRegion(

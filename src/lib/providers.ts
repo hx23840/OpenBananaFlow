@@ -8,9 +8,11 @@ import type {
 import {
   buildSegmentationOverlay,
   compositeWithPixelLock,
+  demoAddTypographyOverlay,
   demoEraseRegion,
   demoExtractRegion,
   demoRecolorRegion,
+  demoReplacePropRegion,
   getOpaqueBoundingBox,
   inferAspectRatio,
   normalizeLayerToCanvas,
@@ -19,6 +21,7 @@ import {
   renderPointGuideImage,
   renderSelectionGuideImage,
 } from './canvas-utils';
+import { DEMO_PROP_VASE_URL } from './demo-asset';
 
 function parseInlineImage(input: string): { mimeType: string; data: string } {
   const match = input.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -998,26 +1001,61 @@ export async function runFlowAction(params: {
     }
     if (action === 'edit') {
       const p = (userPrompt || '').toLowerCase();
+      // 1. Editorial text / title / caption overlay
+      if (
+        /text|title|headline|typography|caption|intro|atelier|lookbook|文字|文本|标题|介绍|文案/.test(
+          p
+        )
+      ) {
+        const withText = await demoAddTypographyOverlay(
+          baseDataUrl,
+          box,
+          userPrompt || ''
+        );
+        return {
+          newVersionDataUrl: withText,
+          actionLabel: 'Add Editorial Text',
+        };
+      }
+      // 2. Photorealistic prop replacement (e.g. Glass Table Lamp -> Ceramic Floral Vase)
+      if (
+        /replace|swap|vase|flower|floral|botanical|cup|coffee|换|替换|更换|花瓶|道具/.test(
+          p
+        ) &&
+        (targetLabel.toLowerCase().includes('lamp') ||
+          (box && box[0] >= 740 && box[1] >= 440))
+      ) {
+        const replaced = await demoReplacePropRegion(
+          baseDataUrl,
+          DEMO_PROP_VASE_URL,
+          box ?? [790, 485, 1000, 795]
+        );
+        return {
+          newVersionDataUrl: replaced,
+          actionLabel: `Replace ${targetLabel}`,
+        };
+      }
+      // 3. Smart chroma-preserving recolor fallback
       const demoHex =
-        p.includes('green') || p.includes('绿')
-          ? '#10B981'
-          : p.includes('blue') || p.includes('蓝')
-            ? '#3B82F6'
+        p.includes('green') || p.includes('绿') || p.includes('emerald')
+          ? '#0F766E'
+          : p.includes('blue') || p.includes('蓝') || p.includes('navy')
+            ? '#1D4ED8'
             : p.includes('red') || p.includes('红')
-              ? '#EF4444'
+              ? '#DC2626'
               : p.includes('purple') || p.includes('紫')
-                ? '#8B5CF6'
+                ? '#7C3AED'
                 : p.includes('yellow') || p.includes('gold') || p.includes('黄') || p.includes('金')
-                  ? '#EAB308'
+                  ? '#D97706'
                   : p.includes('pink') || p.includes('粉')
-                    ? '#EC4899'
+                    ? '#DB2777'
                     : p.includes('orange') || p.includes('橙')
-                      ? '#F97316'
+                      ? '#EA580C'
                       : p.includes('black') || p.includes('黑')
                         ? '#18181B'
                         : p.includes('gray') || p.includes('grey') || p.includes('灰')
                           ? '#71717A'
-                          : '#10B981';
+                          : '#0F766E';
       const edited = await demoRecolorRegion(
         baseDataUrl,
         box,

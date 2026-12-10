@@ -670,6 +670,16 @@ export function InteractiveCanvas({
               width: `${(activeBox[3] - activeBox[1]) / 10}%`,
               backgroundColor: previewHex,
               opacity: 0.72,
+              ...(selectedObject?.rawMaskDataUrl
+                ? {
+                    WebkitMaskImage: `url(${selectedObject.rawMaskDataUrl})`,
+                    maskImage: `url(${selectedObject.rawMaskDataUrl})`,
+                    WebkitMaskSize: '100% 100%',
+                    maskSize: '100% 100%',
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskRepeat: 'no-repeat',
+                  }
+                : {}),
             }}
           />
         )}
