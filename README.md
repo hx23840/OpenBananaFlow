@@ -15,13 +15,13 @@ No waitlist. No regional restrictions. 100% browser-local BYOK (Bring Your Own K
 
 | Capability | Description |
 | :--- | :--- |
-| **Hover & Click Object Selection** | Auto-detects clickable visual objects (garments, products, mugs, bags, text blocks) via Gemini Vision (`gemini-2.5-flash`), plus manual **Box** and **Freehand Brush** mask tools. |
-| **Floating 4-Pill Action Bar** | Contextual toolbar anchored right above any selected object: **Inline Prompt Edit** (with `+` reference image), **Layer Cutout (`Remove BG` / `Extract` / `Split Subject + BG`)**, **HSV + HEX Color Picker**, and **Erase / Inpaint**. |
-| **Exact HEX Recoloring (`#10B981`)** | Drag the 2D HSV picker with live local canvas tint preview, then click `Done` to send a region-grounded Nano Banana 3 request that preserves natural lighting and fabric folds. |
-| **Native RGBA Layer Extraction** | Uses `gemini-nano-banana-3` native `background: "TRANSPARENT"` alpha output to extract clean transparent PNG cutouts and attach them beneath the active version in the right-hand filmstrip. |
-| **Non-Destructive Version Filmstrip** | Right-side version history + nested transparent layer thumbnails persisted automatically in browser `IndexedDB`, with **Before/After Compare** and Undo/Redo. |
-| **Multi-Layer `.psd` Export** | Exports the active canvas + all visible extracted transparent layers into a genuine Adobe Photoshop `.psd` file (`ag-psd`) directly in the browser. |
-| **BYOK Multi-Provider & Privacy** | Supports **Google Gemini Official API** (`gemini-nano-banana-3`, `gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`) and **APIMart / OpenAI-Compatible** endpoints (`gpt-image-2.6-sunburst`, etc.). Keys stay strictly in `localStorage`. |
+| **3-Pass E-Commerce Detail Detection** | Automatically detects fine-grained clickable details (garments, accessories, props, typography, backgrounds) via `gemini-2.5-flash` with strict JSON schema, plus **Magic Wand** point-click, **Box**, **Brush**, and **Right-Click overlapping layer picker**. |
+| **Floating 4-Pill Action Bar** | Contextual toolbar anchored above any selected detail: **Inline Prompt Edit** (with `+` reference image), **Layer Cutout (`Remove BG` / `Extract` / `Split Subject + BG`)**, **HSV + HEX Color Picker**, and **Erase / Inpaint**. |
+| **Exact HEX Recoloring (`#0F766E`)** | Drag the 2D HSV picker with silhouette-masked live preview, then click `Done` to send a region-grounded Nano Banana 3 request preserving natural lighting, folds, and white patterns. |
+| **Native RGBA & Full-Scene Layer Split** | Calls official Gemini Nano Banana 3 (`v1beta/interactions`) native 4-channel RGBA transparency & full-scene layer decomposition (`Split`), with automatic edge de-fringing and visual object auto-naming. |
+| **Photoshop-Style Floating Studio Panel** | Collapsible glass drawer (`Tab`) with **Elements** (category filters, search, batch split to RGBA layers), **Layers** (Opacity, Blend Modes, Z-order, Rename, Move/Scale on canvas, Background toggle), and non-destructive **History** with **Before/After Compare**. |
+| **Multi-Layer `.psd` Export** | Exports the base image + all RGBA layers with preserved names, opacity, blend modes, visibility, transforms, and trimmed bounds into a genuine Adobe Photoshop `.psd` file (`ag-psd`). |
+| **BYOK Multi-Provider & Privacy** | Supports **Google Gemini Official API** (`gemini-nano-banana-3`, `gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`) and **APIMart / OpenAI-Compatible** endpoints. Keys stay strictly in `localStorage`. |
 
 ---
 
@@ -35,7 +35,7 @@ npm run dev
 ```
 
 Open `http://localhost:5173`:
-1. Try clicking any object on the built-in **Demo Canvas** (e.g., *Cream Top*, *Ceramic Mug*) to test the floating toolbar, HEX picker, layer extraction, and PSD export immediately.
+1. Try clicking any object on the built-in **Demo Studio Photo** (e.g., *Red Polka-Dot Top*, *Glass Table Lamp*) to test zero-bleed HEX recolor, editorial text overlay, prop replacement, RGBA layer splitting, and `.psd` export immediately.
 2. Click **Demo Mode → Settings** in the top bar and paste your **Google Gemini API Key** (from [Google AI Studio](https://aistudio.google.com/apikey)) or **APIMart Key** to unlock live **Nano Banana 3** AI edits.
 
 ---
