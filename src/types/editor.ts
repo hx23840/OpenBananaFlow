@@ -1,6 +1,16 @@
 export type ProviderId = 'demo' | 'gemini' | 'apimart';
 
-export type SupportedAspectRatio = '1:1' | '3:4' | '4:5' | '3:2' | '16:9' | '21:9';
+export type SupportedAspectRatio =
+  | '1:1'
+  | '2:3'
+  | '3:2'
+  | '3:4'
+  | '4:3'
+  | '4:5'
+  | '5:4'
+  | '9:16'
+  | '16:9'
+  | '21:9';
 
 export interface ProviderSettings {
   provider: ProviderId;
@@ -18,11 +28,31 @@ export interface ProviderSettings {
 /** Normalized [ymin, xmin, ymax, xmax] in 0..1000 coordinate space */
 export type NormalizedBox = [number, number, number, number];
 
+export type DetectedCategory =
+  | 'garment'
+  | 'accessory'
+  | 'prop'
+  | 'text'
+  | 'person'
+  | 'background';
+
+export type LayerBlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'soft light'
+  | 'darken'
+  | 'lighten';
+
 export interface DetectedObject {
   id: string;
   label: string;
   box: NormalizedBox;
   source: 'ai' | 'manual' | 'demo';
+  maskDataUrl?: string;
+  rawMaskDataUrl?: string;
+  category?: DetectedCategory;
 }
 
 export interface ExtractedLayer {
@@ -33,6 +63,11 @@ export interface ExtractedLayer {
   box?: NormalizedBox;
   createdAt: number;
   visible: boolean;
+  opacity?: number;
+  blendMode?: LayerBlendMode;
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
 }
 
 export interface HistoryVersion {
@@ -47,7 +82,7 @@ export interface HistoryVersion {
   createdAt: number;
 }
 
-export type CanvasMode = 'select' | 'box' | 'brush';
+export type CanvasMode = 'select' | 'wand' | 'box' | 'brush' | 'move';
 export type FloatingTool = null | 'edit' | 'layer' | 'color';
 
 export type FlowActionKind =
@@ -56,7 +91,8 @@ export type FlowActionKind =
   | 'extract'
   | 'remove_bg'
   | 'erase'
-  | 'split_layers';
+  | 'split_layers'
+  | 'decompose_layers';
 
 export interface WorkspaceSnapshot {
   versions: HistoryVersion[];

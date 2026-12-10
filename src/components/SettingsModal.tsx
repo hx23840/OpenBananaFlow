@@ -116,7 +116,7 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
                     className="w-full rounded-xl border border-white/15 bg-[#121217] px-3 py-2 text-xs text-white focus:outline-none"
                   >
                     <option value="gemini-nano-banana-3">
-                      gemini-nano-banana-3 (NB3)
+                      gemini-nano-banana-3 (NB3 · v1beta)
                     </option>
                     <option value="gemini-3.1-flash-image-preview">
                       gemini-3.1-flash-image-preview
@@ -148,19 +148,40 @@ export function SettingsModal({ settings, onSave, onClose }: SettingsModalProps)
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block font-medium text-zinc-300">
-                  Base URL (Optional Proxy / Gateway)
-                </label>
-                <input
-                  type="text"
-                  value={draft.geminiBaseUrl}
-                  onChange={(e) =>
-                    setDraft({ ...draft, geminiBaseUrl: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 focus:outline-none"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-zinc-300">
+                    Vision Detection Model
+                  </label>
+                  <select
+                    value={draft.geminiVisionModel}
+                    onChange={(e) =>
+                      setDraft({ ...draft, geminiVisionModel: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-[#121217] px-3 py-2 text-xs text-white focus:outline-none"
+                  >
+                    <option value="gemini-2.5-flash">gemini-2.5-flash (Fast Masks)</option>
+                    <option value="gemini-2.5-pro">gemini-2.5-pro (High Precision)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-zinc-300">
+                    Base URL (Optional Proxy)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.geminiBaseUrl}
+                    onChange={(e) =>
+                      setDraft({ ...draft, geminiBaseUrl: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 font-mono text-xs text-zinc-200 focus:outline-none"
+                  />
+                </div>
               </div>
+
+              <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] leading-relaxed text-zinc-400">
+                <strong className="text-zinc-200">NB3 v1beta/interactions:</strong> Uses native 4-channel RGBA transparency for cutouts and full-canvas registered multi-layer decomposition for PSD export.
+              </p>
             </>
           )}
 

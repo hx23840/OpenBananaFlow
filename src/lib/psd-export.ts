@@ -1,6 +1,6 @@
-import { writePsd } from 'ag-psd';
+import { writePsd, type Layer } from 'ag-psd';
 import type { ExtractedLayer, HistoryVersion } from '../types/editor';
-import { loadImage } from './canvas-utils';
+import { loadImage, renderTransformedLayerCanvas } from './canvas-utils';
 
 async function dataUrlToCanvas(
   dataUrl: string,
@@ -20,7 +20,8 @@ async function dataUrlToCanvas(
 
 export async function exportMultiLayerPsd(
   version: HistoryVersion,
-  layers: ExtractedLayer[]
+  layers: ExtractedLayer[],
+  options?: { baseVisible?: boolean }
 ): Promise<void> {
   const baseCanvas = await dataUrlToCanvas(
     version.dataUrl,
@@ -28,35 +29,46 @@ export async function exportMultiLayerPsd(
     version.height
   );
 
-  const visibleLayers = layers.filter((l) => l.visible);
-  const children: Array<{
-    name: string;
-    canvas: HTMLCanvasElement;
-    opacity?: number;
-  }> = [
+  const children: Layer[] = [
     {
-      name: `Base — ${version.actionLabel}`,
+      name: `Background — ${version.actionLabel}`,
       canvas: baseCanvas,
+      hidden: options?.baseVisible === false,
     },
   ];
 
-  for (const layer of visibleLayers) {
-    const layerCanvas = await dataUrlToCanvas(
+  // Export all layers in bottom-to-top Z-order, preserving Photoshop opacity, blendMode, and hidden eye state
+  for (const layer of layers) {
+    const layerCanvas = await renderTransformedLayerCanvas(
       layer.dataUrl,
       version.width,
-      version.height
+      version.height,
+      {
+        offsetX: layer.offsetX,
+        offsetY: layer.offsetY,
+        scale: layer.scale,
+      }
     );
     children.push({
-      name: `Layer — ${layer.label}`,
+      name: layer.label,
       canvas: layerCanvas,
+      opacity: layer.opacity ?? 1,
+      blendMode: layer.blendMode ?? 'normal',
+      hidden: !layer.visible,
     });
   }
 
-  const buffer = writePsd({
-    width: version.width,
-    height: version.height,
-    children,
-  });
+  const buffer = writePsd(
+    {
+      width: version.width,
+      height: version.height,
+      children,
+    },
+    {
+      trimImageData: true,
+      compress: true,
+    }
+  );
 
   const blob = new Blob([buffer], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);

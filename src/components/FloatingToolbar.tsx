@@ -59,12 +59,20 @@ export function FloatingToolbar({
 
   useEffect(() => {
     setHexInput(previewHex);
-    setHsv(hexToHsv(previewHex));
+    setHsv((prev) =>
+      hsvToHex(prev.h, prev.s, prev.v).toUpperCase() === previewHex.toUpperCase()
+        ? prev
+        : hexToHsv(previewHex)
+    );
   }, [previewHex]);
 
   // Clamp toolbar horizontally so popovers never clip off canvas edges
   const clampedX = Math.max(18, Math.min(82, anchorXPercent));
-  const openBelow = anchorYPercent < 24;
+  const placePillBelow = anchorYPercent < 14;
+  const popoverAbove = !placePillBelow && anchorYPercent > 56;
+  const popoverPositionClass = popoverAbove
+    ? 'absolute left-1/2 bottom-full mb-2.5 -translate-x-1/2'
+    : 'absolute left-1/2 top-full mt-2.5 -translate-x-1/2';
 
   const updateSvFromPointer = (clientX: number, clientY: number) => {
     const el = svSquareRef.current;
@@ -114,14 +122,22 @@ export function FloatingToolbar({
       className="pointer-events-auto absolute z-30 flex flex-col items-center"
       style={{
         left: `${clampedX}%`,
-        top: openBelow ? `${Math.min(82, anchorYPercent + 6)}%` : `${Math.max(4, anchorYPercent - 4)}%`,
-        transform: openBelow ? 'translate(-50%, 8px)' : 'translate(-50%, -100%)',
+        top: placePillBelow
+          ? `${Math.min(84, anchorYPercent + 4)}%`
+          : `${anchorYPercent}%`,
+        transform: placePillBelow
+          ? 'translate(-50%, 8px) scale(calc(1 / var(--stage-zoom, 1)))'
+          : 'translate(-50%, calc(-100% - 10px)) scale(calc(1 / var(--stage-zoom, 1)))',
+        transformOrigin: placePillBelow ? 'top center' : 'bottom center',
       }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
       {/* 4-Pill Contextual Toolbar */}
-      <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-[#2a2a30]/92 p-1 shadow-[0_14px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+      <div className="flow-pop flex items-center gap-1.5 rounded-full border border-white/15 bg-[#23232a]/90 p-1 shadow-[0_14px_38px_rgba(0,0,0,0.58)] backdrop-blur-2xl">
         <button
           type="button"
           disabled={busy}
@@ -177,7 +193,7 @@ export function FloatingToolbar({
 
       {/* Popover 1: Inline Prompt Edit */}
       {activeTool === 'edit' && (
-        <div className="mt-2.5 w-[310px] rounded-2xl border border-white/15 bg-[#1c1c21]/95 p-3 shadow-2xl backdrop-blur-xl">
+        <div className={`${popoverPositionClass} flow-pop w-[310px] rounded-2xl border border-white/15 bg-[#1a1a21]/95 p-3 shadow-2xl backdrop-blur-2xl`}>
           <div className="flex items-start gap-2">
             <textarea
               rows={2}
@@ -185,6 +201,11 @@ export function FloatingToolbar({
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  onSelectTool(null);
+                  return;
+                }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   if (prompt.trim()) onSubmitEdit(prompt.trim(), refImage);
@@ -252,7 +273,7 @@ export function FloatingToolbar({
 
       {/* Popover 2: Remove Background / Extract Layer */}
       {activeTool === 'layer' && (
-        <div className="mt-2.5 w-[268px] rounded-2xl border border-white/15 bg-[#2a2a30]/95 p-2.5 shadow-2xl backdrop-blur-xl">
+        <div className={`${popoverPositionClass} flow-pop w-[268px] rounded-2xl border border-white/15 bg-[#23232a]/95 p-2.5 shadow-2xl backdrop-blur-2xl`}>
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -306,7 +327,7 @@ export function FloatingToolbar({
 
       {/* Popover 3: HSV + HEX Color Picker */}
       {activeTool === 'color' && (
-        <div className="mt-2.5 w-[280px] rounded-2xl border border-white/15 bg-[#2a2a30]/95 p-3 shadow-2xl backdrop-blur-xl">
+        <div className={`${popoverPositionClass} flow-pop w-[280px] rounded-2xl border border-white/15 bg-[#23232a]/95 p-3 shadow-2xl backdrop-blur-2xl`}>
           {/* 2D Saturation / Value square */}
           <div
             ref={svSquareRef}
@@ -326,6 +347,9 @@ export function FloatingToolbar({
               updateSvFromPointer(e.clientX, e.clientY);
             }}
             onPointerUp={() => {
+              draggingSvRef.current = false;
+            }}
+            onPointerCancel={() => {
               draggingSvRef.current = false;
             }}
           >
@@ -354,7 +378,7 @@ export function FloatingToolbar({
                 setHexInput(nextHex);
                 onPreviewHexChange(nextHex);
               }}
-              className="h-2.5 w-full cursor-pointer appearance-none rounded-full"
+              className="flow-hue-slider h-2.5 w-full cursor-pointer rounded-full"
               style={{
                 background:
                   'linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)',

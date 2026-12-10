@@ -4,6 +4,7 @@ import {
   ExternalLink,
   ImagePlus,
   Layers,
+  PanelRight,
   Settings,
   Sparkles,
   ChevronDown,
@@ -15,6 +16,8 @@ interface TopBarProps {
   settings: ProviderSettings;
   activeVersion: HistoryVersion | null;
   layers: ExtractedLayer[];
+  panelOpen: boolean;
+  onTogglePanel: () => void;
   onUploadFile: (file: File) => void;
   onOpenSettings: () => void;
   onExportPng: () => void;
@@ -27,6 +30,8 @@ export function TopBar({
   settings,
   activeVersion,
   layers,
+  panelOpen,
+  onTogglePanel,
   onUploadFile,
   onOpenSettings,
   onExportPng,
@@ -45,27 +50,20 @@ export function TopBar({
         : 'Demo Mode';
 
   const providerDotColor =
-    settings.provider === 'demo' ? 'bg-amber-400' : 'bg-emerald-400';
+    settings.provider === 'demo' ? 'bg-amber-400/80' : 'bg-emerald-400/80';
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-[#121216]/85 px-4 backdrop-blur-xl">
+    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-transparent px-5">
       {/* Left: Brand + Upload */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFE629] to-amber-500 text-zinc-950 shadow-sm shadow-[#FFE629]/25">
-            <Layers className="h-4.5 w-4.5 stroke-[2.3]" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFE629] to-amber-500 text-zinc-950 shadow-sm shadow-[#FFE629]/20">
+            <Layers className="h-4 w-4 stroke-[2.3]" />
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-semibold tracking-tight text-white">
-              OpenBananaFlow
-            </span>
-            <span className="hidden rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-zinc-400 sm:inline-block">
-              Apache-2.0
-            </span>
-          </div>
+          <span className="text-sm font-semibold tracking-tight text-white">
+            OpenBananaFlow
+          </span>
         </div>
-
-        <div className="h-4 w-px bg-white/10" />
 
         <input
           ref={fileInputRef}
@@ -81,23 +79,23 @@ export function TopBar({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex items-center gap-1.5 rounded-full border border-white/12 bg-white/6 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/12 hover:text-white"
+          className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.12] hover:text-white active:scale-95"
         >
-          <ImagePlus className="h-3.5 w-3.5 text-[#FFE629]" />
-          <span>Upload Image</span>
+          <ImagePlus className="h-3.5 w-3.5 text-[#F2D45C]" />
+          <span>Upload</span>
         </button>
       </div>
 
-      {/* Right: Provider Pill + Export + Hosted CTA */}
+      {/* Right: Provider Pill + Export + Hosted + Panel Toggle */}
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/25 hover:bg-white/12"
+          className="flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.11] active:scale-95"
           title="Configure BYOK API Key (Gemini / APIMart)"
         >
-          <span className={`h-2 w-2 rounded-full ${providerDotColor}`} />
-          <span className="max-w-[170px] truncate">{providerLabel}</span>
+          <span className={`h-1.5 w-1.5 rounded-full ${providerDotColor}`} />
+          <span className="max-w-[165px] truncate">{providerLabel}</span>
           <Settings className="h-3.5 w-3.5 text-zinc-400" />
         </button>
 
@@ -107,7 +105,7 @@ export function TopBar({
             type="button"
             disabled={!activeVersion || exportingPsd}
             onClick={() => setExportOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-full border border-white/12 bg-white/6 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/12 disabled:opacity-40"
+            className="flex h-8 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.11] active:scale-95 disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{exportingPsd ? 'Exporting…' : 'Export'}</span>
@@ -120,7 +118,7 @@ export function TopBar({
                 className="fixed inset-0 z-40"
                 onClick={() => setExportOpen(false)}
               />
-              <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-white/12 bg-[#1c1c22]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+              <div className="flow-pop absolute right-0 top-full z-50 mt-2 w-56 rounded-2xl border border-white/12 bg-[#1c1c22]/95 p-1.5 shadow-2xl backdrop-blur-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -178,12 +176,25 @@ export function TopBar({
           href="https://awesomenanobanana3.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden items-center gap-1.5 rounded-full bg-[#FFE629] px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-[#ffec5c] md:flex"
+          className="hidden h-8 items-center gap-1 rounded-full bg-white/[0.05] px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.1] hover:text-white active:scale-95 md:flex"
           title="No API Key? Try Hosted Nano Banana 3 Studio"
         >
-          <span>Hosted Studio</span>
+          <span>Hosted</span>
           <ExternalLink className="h-3 w-3" />
         </a>
+
+        <button
+          type="button"
+          onClick={onTogglePanel}
+          className={`flex h-8 w-8 items-center justify-center rounded-full transition active:scale-95 ${
+            panelOpen
+              ? 'bg-white/[0.14] text-white'
+              : 'bg-white/[0.05] text-zinc-400 hover:bg-white/[0.1] hover:text-white'
+          }`}
+          title="Toggle Studio Panel (Tab)"
+        >
+          <PanelRight className="h-3.5 w-3.5" />
+        </button>
       </div>
     </header>
   );

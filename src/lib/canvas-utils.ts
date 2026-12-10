@@ -1,4 +1,4 @@
-import type { NormalizedBox, SupportedAspectRatio } from '../types/editor';
+import type { LayerBlendMode, NormalizedBox, SupportedAspectRatio } from '../types/editor';
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -36,9 +36,13 @@ export async function fileToCompressedDataUrl(
 
 const ASPECT_RATIO_VALUES: Array<{ ratio: SupportedAspectRatio; value: number }> = [
   { ratio: '1:1', value: 1 },
-  { ratio: '3:4', value: 3 / 4 },
-  { ratio: '4:5', value: 4 / 5 },
+  { ratio: '2:3', value: 2 / 3 },
   { ratio: '3:2', value: 3 / 2 },
+  { ratio: '3:4', value: 3 / 4 },
+  { ratio: '4:3', value: 4 / 3 },
+  { ratio: '4:5', value: 4 / 5 },
+  { ratio: '5:4', value: 5 / 4 },
+  { ratio: '9:16', value: 9 / 16 },
   { ratio: '16:9', value: 16 / 9 },
   { ratio: '21:9', value: 21 / 9 },
 ];
@@ -131,12 +135,333 @@ export async function renderSelectionGuideImage(
   return canvas.toDataURL('image/jpeg', 0.9);
 }
 
+export async function renderMultiBoxGuideImage(
+  baseDataUrl: string,
+  boxes: NormalizedBox[]
+): Promise<string> {
+  const img = await loadImage(baseDataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return baseDataUrl;
+  ctx.drawImage(img, 0, 0);
+  const lw = Math.max(3, Math.round(Math.min(canvas.width, canvas.height) * 0.005));
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 46, 99, 0.22)';
+  ctx.strokeStyle = '#FF2E63';
+  ctx.lineWidth = lw;
+  for (const box of boxes) {
+    const { x, y, w, h } = boxToPixels(box, canvas.width, canvas.height);
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+  }
+  ctx.restore();
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
+export async function renderPointGuideImage(
+  baseDataUrl: string,
+  nx: number,
+  ny: number
+): Promise<string> {
+  const img = await loadImage(baseDataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return baseDataUrl;
+  ctx.drawImage(img, 0, 0);
+
+  const cx = (nx / 1000) * canvas.width;
+  const cy = (ny / 1000) * canvas.height;
+  const r = Math.max(12, Math.round(Math.min(canvas.width, canvas.height) * 0.02));
+  const arm = r * 2.1;
+
+  ctx.save();
+  ctx.strokeStyle = '#00F0FF';
+  ctx.lineWidth = Math.max(3, Math.round(r * 0.2));
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.moveTo(cx - arm, cy);
+  ctx.lineTo(cx + arm, cy);
+  ctx.moveTo(cx, cy - arm);
+  ctx.lineTo(cx, cy + arm);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FF2E63';
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(4, Math.round(r * 0.28)), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+async function drawObjectMaskOnCanvas(
+  maskCtx: CanvasRenderingContext2D,
+  objectMaskDataUrl: string,
+  box: NormalizedBox,
+  width: number,
+  height: number
+): Promise<boolean> {
+  try {
+    const maskImg = await loadImage(objectMaskDataUrl);
+    const { x, y, w, h } = boxToPixels(box, width, height);
+    const tmp = document.createElement('canvas');
+    tmp.width = w;
+    tmp.height = h;
+    const tCtx = tmp.getContext('2d');
+    if (!tCtx) return false;
+    tCtx.drawImage(maskImg, 0, 0, w, h);
+    const imgData = tCtx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      const on = lum >= 128 ? 255 : 0;
+      d[i] = 255;
+      d[i + 1] = 255;
+      d[i + 2] = 255;
+      d[i + 3] = on;
+    }
+    tCtx.putImageData(imgData, 0, 0);
+    maskCtx.drawImage(tmp, x, y, w, h);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function buildSegmentationOverlay(
+  rawMaskDataUrl: string
+): Promise<string | null> {
+  try {
+    const img = await loadImage(rawMaskDataUrl);
+    const w = Math.max(1, img.naturalWidth);
+    const h = Math.max(1, img.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const src = ctx.getImageData(0, 0, w, h);
+    const d = src.data;
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const idx = i * 4;
+      const lum = (d[idx] + d[idx + 1] + d[idx + 2]) / 3;
+      mask[i] = lum >= 128 ? 1 : 0;
+    }
+
+    const out = ctx.createImageData(w, h);
+    const o = out.data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pos = y * w + x;
+        const idx = pos * 4;
+        if (!mask[pos]) {
+          o[idx + 3] = 0;
+          continue;
+        }
+        const isEdge =
+          x === 0 ||
+          y === 0 ||
+          x === w - 1 ||
+          y === h - 1 ||
+          !mask[pos - 1] ||
+          !mask[pos + 1] ||
+          !mask[pos - w] ||
+          !mask[pos + w];
+        o[idx] = 255;
+        o[idx + 1] = 255;
+        o[idx + 2] = 255;
+        o[idx + 3] = isEdge ? 242 : 56;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
+export async function normalizeLayerToCanvas(
+  layerDataUrl: string,
+  targetWidth: number,
+  targetHeight: number,
+  options?: { cleanEdgeFringe?: boolean }
+): Promise<{ dataUrl: string; hasTransparency: boolean }> {
+  const img = await loadImage(layerDataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { dataUrl: layerDataUrl, hasTransparency: false };
+
+  ctx.clearRect(0, 0, targetWidth, targetHeight);
+  ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+  const imgData = ctx.getImageData(0, 0, targetWidth, targetHeight);
+  const d = imgData.data;
+  let hasTransparency = false;
+
+  for (let i = 3; i < d.length; i += 4) {
+    if (d[i] < 250) {
+      hasTransparency = true;
+      break;
+    }
+  }
+
+  if (options?.cleanEdgeFringe && hasTransparency) {
+    const w = targetWidth;
+    const h = targetHeight;
+    // Copy original RGB/alpha for neighbor lookup
+    const orig = new Uint8ClampedArray(d);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const a = orig[idx + 3];
+        if (a < 10) {
+          d[idx + 3] = 0;
+          continue;
+        }
+        if (a < 210) {
+          let rSum = 0;
+          let gSum = 0;
+          let bSum = 0;
+          let count = 0;
+          for (let dy = -2; dy <= 2; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= h) continue;
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= w) continue;
+              const nIdx = (ny * w + nx) * 4;
+              if (orig[nIdx + 3] >= 220) {
+                rSum += orig[nIdx];
+                gSum += orig[nIdx + 1];
+                bSum += orig[nIdx + 2];
+                count++;
+              }
+            }
+          }
+          if (count > 0) {
+            const nr = rSum / count;
+            const ng = gSum / count;
+            const nb = bSum / count;
+            const blend = 0.72;
+            d[idx] = Math.round(orig[idx] * (1 - blend) + nr * blend);
+            d[idx + 1] = Math.round(orig[idx + 1] * (1 - blend) + ng * blend);
+            d[idx + 2] = Math.round(orig[idx + 2] * (1 - blend) + nb * blend);
+          }
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    hasTransparency,
+  };
+}
+
+function toCanvasCompositeOp(mode?: LayerBlendMode): GlobalCompositeOperation {
+  switch (mode) {
+    case 'multiply':
+      return 'multiply';
+    case 'screen':
+      return 'screen';
+    case 'overlay':
+      return 'overlay';
+    case 'soft light':
+      return 'soft-light';
+    case 'darken':
+      return 'darken';
+    case 'lighten':
+      return 'lighten';
+    default:
+      return 'source-over';
+  }
+}
+
+export async function renderTransformedLayerCanvas(
+  dataUrl: string,
+  width: number,
+  height: number,
+  transform?: { offsetX?: number; offsetY?: number; scale?: number }
+): Promise<HTMLCanvasElement> {
+  const img = await loadImage(dataUrl);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  const dx = ((transform?.offsetX ?? 0) / 100) * width;
+  const dy = ((transform?.offsetY ?? 0) / 100) * height;
+  const scale = transform?.scale ?? 1;
+
+  ctx.save();
+  ctx.translate(width / 2 + dx, height / 2 + dy);
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, -width / 2, -height / 2, width, height);
+  ctx.restore();
+  return canvas;
+}
+
+export async function compositeVersionWithLayers(
+  baseDataUrl: string,
+  visibleLayers: Array<{
+    dataUrl: string;
+    opacity?: number;
+    blendMode?: LayerBlendMode;
+    offsetX?: number;
+    offsetY?: number;
+    scale?: number;
+  }>,
+  width: number,
+  height: number,
+  baseVisible = true
+): Promise<string> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return baseDataUrl;
+
+  if (baseVisible) {
+    const baseImg = await loadImage(baseDataUrl);
+    ctx.drawImage(baseImg, 0, 0, width, height);
+  }
+  for (const layer of visibleLayers) {
+    try {
+      const layerCanvas = await renderTransformedLayerCanvas(
+        layer.dataUrl,
+        width,
+        height,
+        layer
+      );
+      ctx.save();
+      ctx.globalAlpha = layer.opacity ?? 1;
+      ctx.globalCompositeOperation = toCanvasCompositeOp(layer.blendMode);
+      ctx.drawImage(layerCanvas, 0, 0, width, height);
+      ctx.restore();
+    } catch {
+      // Skip unreadable layer
+    }
+  }
+  return canvas.toDataURL('image/png');
+}
+
 export async function compositeWithPixelLock(
   originalDataUrl: string,
   editedDataUrl: string,
   box: NormalizedBox | null,
   brushMaskDataUrl: string | null,
-  featherPx = 12
+  featherPx = 12,
+  objectMaskDataUrl?: string | null
 ): Promise<string> {
   if (!box && !brushMaskDataUrl) return editedDataUrl;
 
@@ -166,6 +491,15 @@ export async function compositeWithPixelLock(
   if (brushMaskDataUrl) {
     const brushImg = await loadImage(brushMaskDataUrl);
     maskCtx.drawImage(brushImg, 0, 0, width, height);
+  } else if (box && objectMaskDataUrl) {
+    const drawn = await drawObjectMaskOnCanvas(maskCtx, objectMaskDataUrl, box, width, height);
+    if (!drawn) {
+      const { x, y, w, h } = boxToPixels(box, width, height);
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.beginPath();
+      maskCtx.roundRect(x, y, w, h, Math.min(20, w * 0.12, h * 0.12));
+      maskCtx.fill();
+    }
   } else if (box) {
     const { x, y, w, h } = boxToPixels(box, width, height);
     maskCtx.fillStyle = '#ffffff';
@@ -253,7 +587,8 @@ export async function demoRecolorRegion(
   baseDataUrl: string,
   box: NormalizedBox | null,
   brushMaskDataUrl: string | null,
-  hex: string
+  hex: string,
+  objectMaskDataUrl?: string | null
 ): Promise<string> {
   const img = await loadImage(baseDataUrl);
   const width = img.naturalWidth;
@@ -293,6 +628,16 @@ export async function demoRecolorRegion(
     const brushImg = await loadImage(brushMaskDataUrl);
     maskCtx.filter = 'blur(8px)';
     maskCtx.drawImage(brushImg, 0, 0, width, height);
+  } else if (box && objectMaskDataUrl) {
+    maskCtx.filter = 'blur(4px)';
+    const drawn = await drawObjectMaskOnCanvas(maskCtx, objectMaskDataUrl, box, width, height);
+    if (!drawn) {
+      const { x, y, w, h } = boxToPixels(box, width, height);
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.beginPath();
+      maskCtx.roundRect(x, y, w, h, Math.min(24, w * 0.14, h * 0.14));
+      maskCtx.fill();
+    }
   } else if (box) {
     const { x, y, w, h } = boxToPixels(box, width, height);
     maskCtx.filter = 'blur(8px)';
@@ -316,7 +661,8 @@ export async function demoRecolorRegion(
 export async function demoExtractRegion(
   baseDataUrl: string,
   box: NormalizedBox | null,
-  brushMaskDataUrl: string | null
+  brushMaskDataUrl: string | null,
+  objectMaskDataUrl?: string | null
 ): Promise<string> {
   const img = await loadImage(baseDataUrl);
   const width = img.naturalWidth;
@@ -340,6 +686,16 @@ export async function demoExtractRegion(
     const brushImg = await loadImage(brushMaskDataUrl);
     maskCtx.filter = 'blur(4px)';
     maskCtx.drawImage(brushImg, 0, 0, width, height);
+  } else if (box && objectMaskDataUrl) {
+    maskCtx.filter = 'blur(2px)';
+    const drawn = await drawObjectMaskOnCanvas(maskCtx, objectMaskDataUrl, box, width, height);
+    if (!drawn) {
+      const { x, y, w, h } = boxToPixels(box, width, height);
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.beginPath();
+      maskCtx.roundRect(x, y, w, h, Math.min(28, w * 0.16, h * 0.16));
+      maskCtx.fill();
+    }
   } else if (box) {
     const { x, y, w, h } = boxToPixels(box, width, height);
     maskCtx.fillStyle = '#ffffff';
@@ -367,7 +723,8 @@ export async function demoExtractRegion(
 export async function demoEraseRegion(
   baseDataUrl: string,
   box: NormalizedBox | null,
-  brushMaskDataUrl: string | null
+  brushMaskDataUrl: string | null,
+  objectMaskDataUrl?: string | null
 ): Promise<string> {
   const img = await loadImage(baseDataUrl);
   const width = img.naturalWidth;
@@ -399,6 +756,16 @@ export async function demoEraseRegion(
     const brushImg = await loadImage(brushMaskDataUrl);
     maskCtx.filter = 'blur(10px)';
     maskCtx.drawImage(brushImg, 0, 0, width, height);
+  } else if (box && objectMaskDataUrl) {
+    maskCtx.filter = 'blur(8px)';
+    const drawn = await drawObjectMaskOnCanvas(maskCtx, objectMaskDataUrl, box, width, height);
+    if (!drawn) {
+      const { x, y, w, h } = boxToPixels(box, width, height);
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.beginPath();
+      maskCtx.roundRect(x, y, w, h, 20);
+      maskCtx.fill();
+    }
   } else if (box) {
     const { x, y, w, h } = boxToPixels(box, width, height);
     maskCtx.filter = 'blur(10px)';
@@ -414,4 +781,66 @@ export async function demoEraseRegion(
 
   ctx.drawImage(blurred, 0, 0);
   return canvas.toDataURL('image/png');
+}
+
+export async function getOpaqueBoundingBox(
+  dataUrl: string
+): Promise<NormalizedBox | null> {
+  try {
+    const img = await loadImage(dataUrl);
+    const scale = Math.min(1, 256 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const a = data[(y * w + x) * 4 + 3];
+        if (a >= 40) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    return [
+      Math.round((minY / h) * 1000),
+      Math.round((minX / w) * 1000),
+      Math.round(((maxY + 1) / h) * 1000),
+      Math.round(((maxX + 1) / w) * 1000),
+    ];
+  } catch {
+    return null;
+  }
+}
+
+export async function renderLayerPreviewForNaming(
+  dataUrl: string,
+  maxDim = 384
+): Promise<string> {
+  const img = await loadImage(dataUrl);
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.fillStyle = '#3a3a42';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }

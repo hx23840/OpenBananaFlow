@@ -6,3 +6,6 @@ dist-ssr
 .env.*
 .DS_Store
 coverage
+
+promo/
+*.mp4
